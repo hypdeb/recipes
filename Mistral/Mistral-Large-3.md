@@ -329,3 +329,66 @@ response = client.chat.completions.create(
 assistant_message = response.choices[0].message.content
 print(assistant_message)
 ```
+
+## Performance Tuning
+
+### Use case 1: FP8, 8xB200 for low concurrency
+
+For low concurrency (high throughput per user), the following configuration is recommended:
+
+```
+# Select optimized Flashinfer MLA kernels for prefill.
+export VLLM_USE_TRTLLM_RAGGED_DEEPSEEK_PREFILL=1
+
+# Select optimized Flashinfer MLA kernels for generation.
+export VLLM_ATTENTION_BACKEND=FLASHINFER_MLA
+
+# Select optimized Flashinfer MoE kernels for MoE.
+VLLM_USE_FLASHINFER_MOE_FP8=1
+
+# Among the Flashinfer MoE kernels, select the 'latency' optimized ones.
+# Note that these kernels have been found to outperform in all cases by now.
+VLLM_FLASHINFER_MOE_BACKEND=latency
+
+# In summary:
+# - TP8 has been found to be the most performant parallelism setting on single nodes, at low concurrencies (fewer than 128 sequences)
+# - Setting the kv-cache dtype to FP8 enables FP8 arithmetic for the MLA attention kernels
+# - Optional: disabling prefix caching for evaluation and benchmarking
+vllm serve /models/Mistral-Large-3-675B-Instruct-2512 \
+-tp 8 --kv-cache-dtype fp8 --no-enable-prefix-caching \
+--config-format mistral --load-format mistral --tokenizer-mode mistral \
+--limit-mm-per-prompt '{"image":10}' --tool-call-parser mistral --enable-auto-tool-choice
+```
+
+(TODO) Add some perf numbers
+
+### Use case 2: FP8, 8xB200 for high concurrency
+
+For high concurrency (high throughput per device), the following configuration is recommended:
+
+```
+# Select optimized Flashinfer MLA kernels for prefill.
+export VLLM_USE_TRTLLM_RAGGED_DEEPSEEK_PREFILL=1
+
+# Select optimized Flashinfer MLA kernels for generation.
+export VLLM_ATTENTION_BACKEND=FLASHINFER_MLA
+
+# Select optimized Flashinfer MoE kernels for MoE.
+VLLM_USE_FLASHINFER_MOE_FP8=1
+
+# Among the Flashinfer MoE kernels, select the 'latency' optimized ones.
+# Note that these kernels have been found to outperform in all cases by now.
+VLLM_FLASHINFER_MOE_BACKEND=latency
+
+# In summary:
+# - DP8 with expert parallelism has been found to be the most performant parallelism setting on single nodes, at high concurrencies (more than 128 sequences)
+# - Setting the kv-cache dtype to FP8 enables FP8 arithmetic for the MLA attention kernels
+# - Optional: disabling prefix caching for evaluation and benchmarking
+vllm serve /models/Mistral-Large-3-675B-Instruct-2512 \
+--data-parallel-size 8 --enable-expert-parallel \
+--kv-cache-dtype fp8 --no-enable-prefix-caching \
+--config-format mistral --load-format mistral --tokenizer-mode mistral \
+--limit-mm-per-prompt '{"image":10}' --tool-call-parser mistral --enable-auto-tool-choice
+```
+
+(TODO Add some perf numbers)
